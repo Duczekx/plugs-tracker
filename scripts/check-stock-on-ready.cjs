@@ -174,6 +174,25 @@ const snapshotStock = () => JSON.stringify([state.inventory, state.parts]);
   await remove(1); assert.equal(state.parts[2].stock, 100);
   assert.equal(stock(), 0);
 
+  // The automatically selected pair is stored on the order, then deducted at READY.
+  reset();
+  state.parts[2].name = "Schlauchleitung 2000 mm";
+  state.parts[3] = { id: 3, name: "Schlauchleitung 2500 mm", stock: 100 };
+  const { getDefaultShipmentHoses } = load("lib/shipment-hoses.ts");
+  const defaultHoses = getDefaultShipmentHoses([
+    { ...state.parts[2], category: "weze" }, { ...state.parts[3], category: "weze" },
+  ]);
+  await create(payload(1, { items: [{ ...baseItem, hoses: defaultHoses }] }));
+  assert.equal(state.parts[2].stock, 100);
+  assert.equal(state.parts[3].stock, 100);
+  assert.equal(state.shipments[1].extras.length, 2);
+  await patch(1, { status: "READY" });
+  assert.equal(state.parts[2].stock, 99);
+  assert.equal(state.parts[3].stock, 99);
+  await patch(1, { status: "RESERVED" });
+  assert.equal(state.parts[2].stock, 100);
+  assert.equal(state.parts[3].stock, 100);
+
   // Run the real rollout script with a fake database: dry run and repeat safety.
   reset(4); await create(payload()); state.shipments[1].inventoryDeducted = true;
   prisma.shipment = { findMany: async () => Object.values(state.shipments)
