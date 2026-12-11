@@ -11,7 +11,7 @@ const standard = [
   { id: 21, name: "Schlauchleitung 2000 mm", category: "weze" },
   { id: 22, name: "Schlauchleitung 2500 mm", category: "weze" },
 ];
-const expected = standard.map(p => ({ partId: p.id, name: p.name, quantity: 1 }));
+const expected = standard.map(p => ({ partId: p.id, name: p.name, quantity: 2 }));
 assert.deepEqual(normalize(exp.getDefaultShipmentHoses(standard)), expected);
 assert.deepEqual(normalize(exp.getDefaultShipmentHoses([...standard,
   { id: 30, name: "Bolt 2000", category: "sruby" },

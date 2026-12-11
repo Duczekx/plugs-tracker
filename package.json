@@ -10,7 +10,7 @@
     "fix:reserved-status": "node scripts/fix-reserved-status.mjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev --name init",
-    "db:deploy": "prisma migrate deploy && prisma generate"
+    "db:deploy": "node scripts/deploy-database.mjs && prisma generate"
   },
   "dependencies": {
     "@prisma/client": "^6.19.1",

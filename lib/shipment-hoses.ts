@@ -18,7 +18,7 @@ export const getDefaultShipmentHoses = (parts: HosePart[]): DraftHose[] => {
     const exact = candidates.filter(part => fold(part.name).trim() === `schlauchleitung ${length} mm`);
     const choices = exact.length ? exact : candidates;
     // Never guess a stock item when several products have the same length.
-    return choices.length === 1 ? [{ partId: choices[0].id, name: choices[0].name, quantity: 1 }] : [];
+    return choices.length === 1 ? [{ partId: choices[0].id, name: choices[0].name, quantity: 2 }] : [];
   });
 };
 
