@@ -17,7 +17,7 @@ export function migrationUrl(env) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const require = createRequire(import.meta.url);
-  const result = spawnSync(process.execPath, [require.resolve("prisma"), "migrate", "deploy"], {
+  const result = spawnSync(process.execPath, [require.resolve("prisma/build/index.js"), "migrate", "deploy"], {
     env: { ...process.env, DATABASE_URL: migrationUrl(process.env) },
     stdio: "inherit",
   });
