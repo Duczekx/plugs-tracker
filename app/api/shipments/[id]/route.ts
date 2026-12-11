@@ -16,9 +16,11 @@ import {
   applyShipmentPartDeltas,
   buildPartsSummary,
   calculateShipmentDelta,
+  type StockWarning,
 } from "@/lib/parts-ledger";
 import { sendPushToRolesByKey } from "@/lib/push";
 import { labels } from "@/lib/i18n";
+import { lockShipment, reconcileShipmentInventory } from "@/lib/shipment-inventory";
 import { requireRole } from "@/lib/role-auth";
 
 export const runtime = "nodejs";
@@ -105,16 +107,6 @@ type IncomingExtraItem = {
   partId?: number | null;
 };
 
-const inventoryKey = (
-  item: Pick<
-    IncomingItem,
-    "model" | "serialNumber" | "variant" | "isSchwenkbock"
-  >
-) =>
-  `${item.model}-${item.serialNumber}-${item.variant}-${
-    item.isSchwenkbock ? "S" : "N"
-  }`;
-
 const normalizeItems = (items: IncomingItem[]) =>
   items.map((item) => {
     const model = String(item.model || "");
@@ -130,7 +122,7 @@ const normalizeItems = (items: IncomingItem[]) =>
       !Number.isInteger(serialNumber) ||
       serialNumber <= 0 ||
       !isVariant(variant) ||
-      Number.isNaN(quantity) ||
+      !Number.isInteger(quantity) ||
       quantity <= 0 ||
       !buildNumber ||
       Number.isNaN(buildDate.getTime()) ||
@@ -236,6 +228,7 @@ export async function PATCH(
   if (!items.length && !extras.length && status) {
     try {
       const result = await prisma.$transaction(async (tx) => {
+        await lockShipment(tx, shipmentId);
         const existing = await tx.shipment.findUnique({
           where: { id: shipmentId },
           include: { items: true, extras: true },
@@ -247,28 +240,26 @@ export async function PATCH(
           throw new Error("INVALID_STATUS_TRANSITION");
         }
 
+        const inventoryDeducted = await reconcileShipmentInventory(tx, existing, existing.items, status);
         const updated = await tx.shipment.update({
           where: { id: shipmentId },
-          data: { status },
+          data: { status, inventoryDeducted },
           include: { items: true, extras: true },
         });
 
-        const summary = await getRequiredPartsForStatus(
-          tx,
-          status,
-          updated.items,
-          updated.extras
-        );
-        if (summary.missingBom.length > 0) {
-          throw new Error(`MISSING_BOM:${formatMissingBom(summary.missingBom)}`);
+        let stockWarnings: StockWarning[] = [];
+        let lowParts: Awaited<ReturnType<typeof getLowStockParts>> = [];
+        const crossesStockBoundary =
+          (existing.status === ShipmentStatus.RESERVED) !== (status === ShipmentStatus.RESERVED);
+        if (crossesStockBoundary) {
+          const summary = await getRequiredPartsForStatus(tx, status, updated.items, updated.extras);
+          if (summary.missingBom.length > 0) {
+            throw new Error(`MISSING_BOM:${formatMissingBom(summary.missingBom)}`);
+          }
+          const deltaByPartId = await calculateShipmentDelta(tx, updated.id, summary.requiredByPartId);
+          stockWarnings = await applyShipmentPartDeltas(tx, updated.id, deltaByPartId);
+          lowParts = await getLowStockParts(tx, Array.from(deltaByPartId.keys()));
         }
-        const deltaByPartId = await calculateShipmentDelta(
-          tx,
-          updated.id,
-          summary.requiredByPartId
-        );
-        const stockWarnings = await applyShipmentPartDeltas(tx, updated.id, deltaByPartId);
-        const lowParts = await getLowStockParts(tx, Array.from(deltaByPartId.keys()));
 
         const statusChanged = existing.status !== status;
         if (statusChanged) {
@@ -346,6 +337,8 @@ export async function PATCH(
       const message =
         error instanceof Error && error.message === "NOT_FOUND"
           ? "Not found"
+        : error instanceof Error && error.message === "INSUFFICIENT_STOCK"
+          ? "Insufficient stock"
         : error instanceof Error && error.message === "INVALID_STATUS_TRANSITION"
           ? "Invalid status transition"
           : error instanceof Error && error.message.startsWith("MISSING_BOM:")
@@ -356,7 +349,7 @@ export async function PATCH(
       const statusCode =
         message === "Not found"
           ? 404
-          : message === "Missing BOM configuration" || message === "Invalid status transition"
+          : message.startsWith("Missing BOM configuration:") || message === "Insufficient stock" || message === "Invalid status transition"
           ? 409
           : 500;
       return NextResponse.json({ message }, { status: statusCode });
@@ -413,14 +406,9 @@ export async function PATCH(
     return NextResponse.json({ message: "Invalid payload" }, { status: 400 });
   }
 
-  const totals = new Map<string, number>();
-  validatedItems.forEach((item) => {
-    const key = inventoryKey(item);
-    totals.set(key, (totals.get(key) ?? 0) + item.quantity);
-  });
-
   try {
     const shipment = await prisma.$transaction(async (tx) => {
+      await lockShipment(tx, shipmentId);
       const existing = await tx.shipment.findUnique({
         where: { id: shipmentId },
         include: { items: true, extras: true },
@@ -436,80 +424,7 @@ export async function PATCH(
         throw new Error("INVALID_STATUS_TRANSITION");
       }
 
-      const restoreTotals = new Map<string, number>();
-      existing.items.forEach((item) => {
-        const key = inventoryKey({
-          model: item.model,
-          serialNumber: item.serialNumber,
-          variant: item.variant,
-          isSchwenkbock: item.isSchwenkbock,
-        });
-        restoreTotals.set(key, (restoreTotals.get(key) ?? 0) + item.quantity);
-      });
-
-      for (const [key, qty] of restoreTotals.entries()) {
-        const [model, serial, variant, schwenkFlag] = key.split("-");
-        const serialNumber = Number(serial);
-        const isSchwenkbock = schwenkFlag === "S";
-        await tx.inventoryItem.upsert({
-          where: {
-            model_serialNumber_variant_isSchwenkbock: {
-              model: model as Model,
-              serialNumber,
-              variant: variant as Variant,
-              isSchwenkbock,
-            },
-          },
-          update: { quantity: { increment: qty } },
-          create: {
-            model: model as Model,
-            serialNumber,
-            variant: variant as Variant,
-            isSchwenkbock,
-            quantity: qty,
-          },
-        });
-      }
-
-      for (const [key, totalQty] of totals.entries()) {
-        const [model, serial, variant, schwenkFlag] = key.split("-");
-        const serialNumber = Number(serial);
-        const isSchwenkbock = schwenkFlag === "S";
-        const inventory = await tx.inventoryItem.upsert({
-          where: {
-            model_serialNumber_variant_isSchwenkbock: {
-              model: model as Model,
-              serialNumber,
-              variant: variant as Variant,
-              isSchwenkbock,
-            },
-          },
-          update: {},
-          create: {
-            model: model as Model,
-            serialNumber,
-            variant: variant as Variant,
-            isSchwenkbock,
-            quantity: 0,
-          },
-        });
-
-        if (inventory.quantity < totalQty) {
-          throw new Error("INSUFFICIENT_STOCK");
-        }
-
-        await tx.inventoryItem.update({
-          where: {
-            model_serialNumber_variant_isSchwenkbock: {
-              model: model as Model,
-              serialNumber,
-              variant: variant as Variant,
-              isSchwenkbock,
-            },
-          },
-          data: { quantity: inventory.quantity - totalQty },
-        });
-      }
+      const inventoryDeducted = await reconcileShipmentInventory(tx, existing, validatedItems, nextStatus);
 
       const updated = await tx.shipment.update({
         where: { id: shipmentId },
@@ -523,6 +438,7 @@ export async function PATCH(
           country: String(body.country),
           notes: body.notes ? String(body.notes) : null,
           ...(status ? { status } : {}),
+          inventoryDeducted,
           items: {
             deleteMany: {},
             create: validatedItems.map((item) => ({
@@ -658,7 +574,7 @@ export async function PATCH(
       message === "Not found"
         ? 404
         : message === "Insufficient stock" ||
-          message === "Missing BOM configuration" ||
+          message.startsWith("Missing BOM configuration:") ||
           message === "Invalid status transition"
         ? 409
         : 500;
@@ -687,6 +603,7 @@ export async function DELETE(
 
   try {
     await prisma.$transaction(async (tx) => {
+      await lockShipment(tx, shipmentId);
       const existing = await tx.shipment.findUnique({
         where: { id: shipmentId },
         include: { items: true, extras: true },
@@ -695,40 +612,7 @@ export async function DELETE(
         throw new Error("NOT_FOUND");
       }
 
-      const restoreTotals = new Map<string, number>();
-      existing.items.forEach((item) => {
-        const key = inventoryKey({
-          model: item.model,
-          serialNumber: item.serialNumber,
-          variant: item.variant,
-          isSchwenkbock: item.isSchwenkbock,
-        });
-        restoreTotals.set(key, (restoreTotals.get(key) ?? 0) + item.quantity);
-      });
-
-      for (const [key, qty] of restoreTotals.entries()) {
-        const [model, serial, variant, schwenkFlag] = key.split("-");
-        const serialNumber = Number(serial);
-        const isSchwenkbock = schwenkFlag === "S";
-        await tx.inventoryItem.upsert({
-          where: {
-            model_serialNumber_variant_isSchwenkbock: {
-              model: model as Model,
-              serialNumber,
-              variant: variant as Variant,
-              isSchwenkbock,
-            },
-          },
-          update: { quantity: { increment: qty } },
-          create: {
-            model: model as Model,
-            serialNumber,
-            variant: variant as Variant,
-            isSchwenkbock,
-            quantity: qty,
-          },
-        });
-      }
+      await reconcileShipmentInventory(tx, existing, [], ShipmentStatus.RESERVED);
 
       const deltaByPartId = await calculateShipmentDelta(
         tx,

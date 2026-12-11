@@ -1,5 +1,8 @@
 "use client";
 
+import ErrorBanner from "@/components/ErrorBanner";
+import MobileNav from "@/app/mobile-nav";
+
 // Admin parts UI uses shared filters (URL-synced) and a BOM part picker modal.
 
 import { useEffect, useState } from "react";
@@ -1417,7 +1420,22 @@ export default function AdminPanel() {
           </div>
         </header>
 
-        {notice && <div className={`alert ${notice.type === "success" ? "success" : ""}`}>{notice.message}</div>}
+        <MobileNav lang={lang} setLang={setLang} pathname="/admin" t={t} />
+        <ErrorBanner
+          message={(notice?.type === "error" ? notice.message : null) || standardJsonError || addonJsonError || eightThreeJsonError || schwenkJsonError || importPreviewError || importError || duplicateWarning}
+          onClose={() => {
+            if (notice?.type === "error") setNotice(null);
+            setStandardJsonError(null);
+            setAddonJsonError(null);
+            setEightThreeJsonError(null);
+            setSchwenkJsonError(null);
+            setImportPreviewError(null);
+            setImportError(null);
+            setDuplicateWarning(null);
+          }}
+          lang={lang}
+        />
+        {notice?.type === "success" && <div className="alert success">{notice.message}</div>}
 
         <div className="tabs admin-tabs">
           <button
@@ -1593,7 +1611,7 @@ export default function AdminPanel() {
                     rows={5}
                   />
                 </label>
-                {standardJsonError && <div className="alert">{standardJsonError}</div>}
+
                 <div className="form-actions">
                   <button
                     type="button"
@@ -1749,7 +1767,7 @@ export default function AdminPanel() {
                     rows={5}
                   />
                 </label>
-                {addonJsonError && <div className="alert">{addonJsonError}</div>}
+
                 <div className="form-actions">
                   <button
                     type="button"
@@ -1888,7 +1906,7 @@ export default function AdminPanel() {
                     rows={5}
                   />
                 </label>
-                {eightThreeJsonError && <div className="alert">{eightThreeJsonError}</div>}
+
                 <div className="form-actions">
                   <button
                     type="button"
@@ -2040,7 +2058,7 @@ export default function AdminPanel() {
                     rows={5}
                   />
                 </label>
-                {schwenkJsonError && <div className="alert">{schwenkJsonError}</div>}
+
                 <div className="form-actions">
                   <button
                     type="button"
@@ -2463,8 +2481,8 @@ export default function AdminPanel() {
               </div>
             </form>
 
-            {importPreviewError && <div className="alert">{importPreviewError}</div>}
-            {importError && <div className="alert">{importError}</div>}
+
+
           </section>
         </div>
       )}
@@ -2721,7 +2739,7 @@ export default function AdminPanel() {
                 />
                 {bomUi.duplicateKeepType}
               </label>
-              {duplicateWarning && <div className="alert">{duplicateWarning}</div>}
+
               <div className="form-actions">
                 <button
                   type="button"

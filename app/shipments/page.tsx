@@ -1,5 +1,7 @@
 "use client";
 
+import ErrorBanner from "@/components/ErrorBanner";
+
 import { useEffect, useMemo, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import Link from "next/link";
@@ -10,6 +12,7 @@ import MobileNav from "@/app/mobile-nav";
 import { buildAutoRelations, extractMetricSize } from "@/lib/part-relations";
 import { fetchRole } from "@/lib/role-client";
 import NotificationBell from "@/components/NotificationBell";
+import { getDefaultShipmentHoses, loadShipmentHoses, type HosePart } from "@/lib/shipment-hoses";
 
 type Variant = "ZINC" | "ORANGE";
 type Model = "FL_640" | "FL_540" | "FL_470" | "FL_400" | "FL_340" | "FL_260";
@@ -123,6 +126,11 @@ export default function ShipmentsPage() {
   const [extraForm, setExtraForm] = useState<ExtraItemDraft>(emptyExtraForm);
   const [extras, setExtras] = useState<ExtraItemDraft[]>([]);
   const [partOptions, setPartOptions] = useState<PartOption[]>([]);
+  const [hoseOptions, setHoseOptions] = useState<HosePart[]>([]);
+  const [hosesLoaded, setHosesLoaded] = useState(false);
+  const [itemHoses, setItemHoses] = useState<ItemHoseDraft[] | null>(null);
+  const defaultHoses = useMemo(() => getDefaultShipmentHoses(hoseOptions), [hoseOptions]);
+  const selectedHoses = itemHoses ?? defaultHoses;
   const [itemHosePartId, setItemHosePartId] = useState<number | null>(null);
   const [itemHoseQty, setItemHoseQty] = useState(1);
   const [partQuery, setPartQuery] = useState("");
@@ -140,6 +148,14 @@ export default function ShipmentsPage() {
     message: string;
   } | null>(null);
   const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    loadShipmentHoses().then(hoses => {
+      if (active) { setHoseOptions(hoses); setHosesLoaded(true); }
+    }).catch(() => { if (active) setHosesLoaded(true); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     try {
@@ -220,32 +236,6 @@ export default function ShipmentsPage() {
   );
 
   const modelLabel = useMemo(() => t.models, [t]);
-
-  const hoseOptions = useMemo(() => {
-    const normalize = (value: string) =>
-      value
-        .toLowerCase()
-        .replace(/ä/g, "ae")
-        .replace(/ö/g, "oe")
-        .replace(/ü/g, "ue")
-        .replace(/ß/g, "ss")
-        .normalize("NFD")
-        .replace(/\p{Diacritic}/gu, "");
-    return partOptions.filter((part) => {
-      const category = (part.category ?? "").trim().toLowerCase();
-      if (category === "weze" || category === "schlaeuche") {
-        return true;
-      }
-      const folded = normalize(part.name);
-      return (
-        folded.includes("schlauch") ||
-        folded.includes("schluch") ||
-        folded.includes("schlau") ||
-        folded.includes("szlauf")
-      );
-    });
-  }, [partOptions]);
-
 
   const productNumbersByModel = useMemo(() => {
     const map: Record<Model, number[]> = {
@@ -379,11 +369,12 @@ export default function ShipmentsPage() {
       setNotice({ type: "error", message: t.error + t.quantity });
       return;
     }
-    if (itemForm.hoses.length === 0) {
+    if (selectedHoses.length === 0) {
       setNotice({ type: "error", message: t.error + t.hoseRequired });
       return;
     }
-    setItems((prev) => [...prev, itemForm]);
+    setItems((prev) => [...prev, { ...itemForm, hoses: selectedHoses.map(hose => ({ ...hose })) }]);
+    setItemHoses(null);
     setItemForm((prev) => ({
       ...createEmptyItemForm(),
       model: prev.model,
@@ -410,15 +401,15 @@ export default function ShipmentsPage() {
       return;
     }
 
-    setItemForm((prev) => {
-      const next = [...prev.hoses];
+    setItemHoses((prev) => {
+      const next = (prev ?? defaultHoses).map(hose => ({ ...hose }));
       const existing = next.find((hose) => hose.partId === part.id);
       if (existing) {
         existing.quantity += itemHoseQty;
       } else {
         next.push({ partId: part.id, name: part.name, quantity: itemHoseQty });
       }
-      return { ...prev, hoses: next };
+      return next;
     });
     setItemHosePartId(null);
     setItemHoseQty(1);
@@ -426,10 +417,7 @@ export default function ShipmentsPage() {
   };
 
   const handleRemoveItemHose = (partId: number) => {
-    setItemForm((prev) => ({
-      ...prev,
-      hoses: prev.hoses.filter((hose) => hose.partId !== partId),
-    }));
+    setItemHoses(prev => (prev ?? defaultHoses).filter(hose => hose.partId !== partId));
   };
 
   const handleAddExtra = async (event: FormEvent<HTMLFormElement>) => {
@@ -582,6 +570,7 @@ export default function ShipmentsPage() {
     const shipment = await response.json().catch(() => null);
 
     setItemForm(createEmptyItemForm());
+    setItemHoses(null);
     setItems([]);
     setExtras([]);
     setExtraForm(emptyExtraForm);
@@ -689,11 +678,7 @@ export default function ShipmentsPage() {
         </div>
 
         {isReadOnly && <div className="alert">{t.viewOnlyBadge}</div>}
-        {notice && notice.type === "error" && (
-          <div className="alert">
-            {notice.message}
-          </div>
-        )}
+        <ErrorBanner message={notice?.type === "error" ? notice.message : null} onClose={() => setNotice(null)} lang={lang} />
         {reservedSuccess && (
           <div className="success-overlay" role="dialog" aria-modal="true">
             <section className="card reserve-success-card">
@@ -933,10 +918,14 @@ export default function ShipmentsPage() {
                 </button>
               </div>
             </div>
-            {itemForm.hoses.length > 0 && (
+            <p className="subtitle">{t.hoseDefaultsHint}</p>
+            {hosesLoaded && itemHoses === null && defaultHoses.length < 2 && (
+              <p className="subtitle" role="status">{t.hoseDefaultsMissing}</p>
+            )}
+            {selectedHoses.length > 0 && (
               <div className="shipment-list-group">
                 <div className="shipment-list-group-title">{t.hoseListTitle}</div>
-                {itemForm.hoses.map((hose) => (
+                {selectedHoses.map((hose) => (
                   <div key={hose.partId} className="shipment-list-item">
                     <div className="shipment-list-main">
                       <div className="shipment-list-title">{hose.name}</div>

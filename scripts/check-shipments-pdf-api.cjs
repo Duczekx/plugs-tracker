@@ -4,8 +4,8 @@ const assert = require("node:assert/strict");
 const ts = require("typescript");
 const { NextRequest, NextResponse } = require("next/server");
 let blocked = true, queried = 0, captured;
-const shipments = [{ id: 1, status: "READY", companyName: "Firma", firstName: "Jan", lastName: "Kowalski", items: [{ buildNumber: "123" }], extras: [] },
-  { id: 2, status: "SENT", companyName: "Inna", firstName: "Anna", lastName: "Nowak", items: [{ buildNumber: "456" }], extras: [] },
+const shipments = [{ id: 1, status: "READY", companyName: "Firma", firstName: "Jan", lastName: "Kowalski", items: [{ buildNumber: "123", serialNumber: 2716 }], extras: [] },
+  { id: 2, status: "SENT", companyName: "Inna", firstName: "Anna", lastName: "Nowak", items: [{ buildNumber: "456", serialNumber: 2404 }], extras: [] },
   { id: 3, status: "RESERVED", companyName: "Firma", firstName: "Jan", lastName: "Kowalski", items: [{ buildNumber: "123" }], extras: [] }];
 const exp = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync("app/api/shipments/pdf/route.ts", "utf8"), {
@@ -34,5 +34,11 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync("app/api/shipments/pdf/rou
   assert.equal(captured.options.lang, "de");
   await exp.GET(request("mode=all"));
   assert.deepEqual(captured.s.map(s => s.id), [1, 2]);
+  await exp.GET(request("mode=all&serialNumber=2716"));
+  assert.deepEqual(captured.s.map(s => s.id), [1]);
+  await exp.GET(request("mode=all&serialNumber=2404&buildNumber=123"));
+  assert.equal(captured.s.length, 0);
+  await exp.GET(request("mode=all&serialNumber=2404&company=Nowak&buildNumber=456"));
+  assert.deepEqual(captured.s.map(s => s.id), [2]);
   console.log("PASS: PDF authentication, invalid mode, READY/SENT isolation, filters and PL/DE selection");
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,5 +1,7 @@
 "use client";
 
+import ErrorBanner from "@/components/ErrorBanner";
+
 import { useEffect, useState } from "react";
 import { labels, Lang } from "@/lib/i18n";
 
@@ -63,8 +65,8 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
             </div>
           </div>
 
-          {error === "invalid" && <div className="alert">{t.loginError}</div>}
-          {error === "missing" && <div className="alert">{t.loginMissing}</div>}
+          {error === "invalid" && <ErrorBanner message={t.loginError} lang={lang} />}
+          {error === "missing" && <ErrorBanner message={t.loginMissing} lang={lang} />}
 
           <form className="form" action="/api/login" method="post">
             <label>

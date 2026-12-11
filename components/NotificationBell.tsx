@@ -1,5 +1,7 @@
 "use client";
 
+import ErrorBanner from "@/components/ErrorBanner";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Lang } from "@/lib/i18n";
@@ -391,7 +393,7 @@ export default function NotificationBell({ lang }: { lang?: Lang }) {
               <div className="alert">{panelLabels.enabled}</div>
             )}
 
-            {error && <div className="alert">{error}</div>}
+            <ErrorBanner message={error} onClose={() => setError(null)} lang={activeLang} />
 
             <div className="notification-locale">
               <span className="notification-locale-label">{panelLabels.localeLabel}</span>
@@ -487,7 +489,7 @@ export default function NotificationBell({ lang }: { lang?: Lang }) {
             <div className="alert">{panelLabels.enabled}</div>
           )}
 
-          {error && <div className="alert">{error}</div>}
+          <ErrorBanner message={error} onClose={() => setError(null)} lang={activeLang} />
 
           <div className="notification-locale">
             <span className="notification-locale-label">{panelLabels.localeLabel}</span>
