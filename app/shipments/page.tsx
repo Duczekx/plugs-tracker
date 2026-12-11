@@ -1,5 +1,7 @@
 "use client";
 
+import ErrorBanner from "@/components/ErrorBanner";
+
 import { useEffect, useMemo, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import Link from "next/link";
@@ -676,11 +678,7 @@ export default function ShipmentsPage() {
         </div>
 
         {isReadOnly && <div className="alert">{t.viewOnlyBadge}</div>}
-        {notice && notice.type === "error" && (
-          <div className="alert">
-            {notice.message}
-          </div>
-        )}
+        <ErrorBanner message={notice?.type === "error" ? notice.message : null} onClose={() => setNotice(null)} lang={lang} />
         {reservedSuccess && (
           <div className="success-overlay" role="dialog" aria-modal="true">
             <section className="card reserve-success-card">

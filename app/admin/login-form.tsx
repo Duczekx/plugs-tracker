@@ -1,5 +1,7 @@
 "use client";
 
+import ErrorBanner from "@/components/ErrorBanner";
+
 import { useEffect, useState } from "react";
 import { labels, Lang } from "@/lib/i18n";
 
@@ -80,8 +82,8 @@ export default function AdminLogin() {
             </div>
           </div>
 
-          {error === "invalid" && <div className="alert">{t.adminLoginError}</div>}
-          {error === "missing" && <div className="alert">{t.adminLoginMissing}</div>}
+          {error === "invalid" && <ErrorBanner message={t.adminLoginError} lang={lang} onClose={() => setError(null)} />}
+          {error === "missing" && <ErrorBanner message={t.adminLoginMissing} lang={lang} onClose={() => setError(null)} />}
 
           <form className="form" onSubmit={handleSubmit}>
             <label>

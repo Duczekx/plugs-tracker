@@ -1,5 +1,7 @@
 "use client";
 
+import ErrorBanner from "@/components/ErrorBanner";
+
 import { useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import Link from "next/link";
@@ -275,7 +277,8 @@ export default function PartsPage() {
         </div>
 
         {isReadOnly && <div className="alert">{t.viewOnlyBadge}</div>}
-        {notice && <div className={`alert ${notice.type === "success" ? "success" : ""}`}>{notice.message}</div>}
+        <ErrorBanner message={notice?.type === "error" ? notice.message : null} onClose={() => setNotice(null)} lang={lang} />
+        {notice?.type === "success" && <div className="alert success">{notice.message}</div>}
 
         <section className="card parts-card">
           <div className="card-header">

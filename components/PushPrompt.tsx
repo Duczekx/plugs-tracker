@@ -1,5 +1,7 @@
 "use client";
 
+import ErrorBanner from "@/components/ErrorBanner";
+
 import { useEffect, useMemo, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 import { labels } from "@/lib/i18n";
@@ -336,7 +338,7 @@ export default function PushPrompt({ lang }: { lang?: Lang }) {
       {permission === "granted" && (
         <div className="alert">{t.pushPromptEnabled ?? "Wlaczone"}</div>
       )}
-      {error && <div className="alert">{error}</div>}
+      <ErrorBanner message={error} onClose={() => setError(null)} lang={activeLang} />
       <div className="form-actions">
         {permission === "default" && (
           <button
@@ -460,7 +462,7 @@ export default function PushPrompt({ lang }: { lang?: Lang }) {
           </label>
         </div>
 
-        {error && <div className="alert">{error}</div>}
+        <ErrorBanner message={error} onClose={() => setError(null)} lang={activeLang} />
 
         <div className="form-actions">
           <button

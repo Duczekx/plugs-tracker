@@ -1,5 +1,7 @@
 "use client";
 
+import ErrorBanner from "@/components/ErrorBanner";
+
 import { useEffect, useMemo, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import Link from "next/link";
@@ -91,6 +93,7 @@ export default function Home() {
     schwenkbock: "ALL",
   });
   const [inventoryView, setInventoryView] = useState<"cards" | "list">("cards");
+  const [inventoryQuery, setInventoryQuery] = useState("");
   const [notice, setNotice] = useState<{
     type: "success" | "error";
     message: string;
@@ -198,6 +201,7 @@ export default function Home() {
 
   const filteredInventory = useMemo(() => {
     return groupedInventory.filter((product) => {
+      if (inventoryQuery.trim() && !`${product.model.replace("_", " ")} ${product.serialNumber}`.toLowerCase().includes(inventoryQuery.trim().toLowerCase())) return false;
       if (
         inventoryFilter.model !== "ALL" &&
         product.model !== inventoryFilter.model
@@ -221,7 +225,7 @@ export default function Home() {
       }
       return true;
     });
-  }, [groupedInventory, inventoryFilter]);
+  }, [groupedInventory, inventoryFilter, inventoryQuery]);
 
   const loadInventory = async () => {
     const response = await fetch("/api/inventory", { cache: "no-store" });
@@ -433,7 +437,7 @@ export default function Home() {
           <div className={`card-header ${styles.heroHeader}`}>
             <div>
               <h1 className={`title ${styles.heroTitle}`}>
-                {t.appTitle}
+                {lang === "pl" ? "Magazyn pługów" : "Schneeschieberlager"}
               </h1>
               <p className="subtitle">{t.appSubtitle}</p>
             </div>
@@ -499,11 +503,8 @@ export default function Home() {
         </div>
 
         {isReadOnly && <div className="alert">{t.viewOnlyBadge}</div>}
-        {notice && (
-          <div className={`alert ${notice.type === "success" ? "success" : ""}`}>
-            {notice.message}
-          </div>
-        )}
+        <ErrorBanner message={notice?.type === "error" ? notice.message : null} onClose={() => setNotice(null)} lang={lang} />
+        {notice?.type === "success" && <div className="alert success">{notice.message}</div>}
         {adjustSuccess && (
           <div className="success-overlay" role="status" aria-live="polite">
             <div className="success-card">
@@ -527,7 +528,9 @@ export default function Home() {
           </div>
         )}
 
-        <section className="card inventory-section inventory-page-card inventory-page-wide">
+        <details className="card inventory-section inventory-page-card inventory-page-wide inventory-adjust">
+          <summary className="inventory-form-toggle">+ {lang === "pl" ? "Dodaj / zmień stan" : "Bestand hinzufügen / ändern"}</summary>
+          <div className="inventory-adjust-body">
           <div className="card-header">
             <div>
               <h2 className="title title-with-icon">
@@ -690,7 +693,8 @@ export default function Home() {
               </button>
             </div>
           </form>
-        </section>
+          </div>
+        </details>
         <section className="card inventory-page-card inventory-page-wide">
           <div className="card-header">
             <div>
@@ -739,7 +743,10 @@ export default function Home() {
               Lista
             </button>
           </div>
-          <div className="filter-row">
+          <input className="inventory-search" type="search" value={inventoryQuery} onChange={event => setInventoryQuery(event.target.value)}
+            placeholder={lang === "pl" ? "Szukaj modelu lub numeru, np. FL 540, 2716…" : "Modell oder Nummer suchen, z. B. FL 540, 2716…"}
+            aria-label={lang === "pl" ? "Szukaj pługa" : "Schneeschieber suchen"} />
+          <details className="inventory-filters"><summary>{lang === "pl" ? "Filtry" : "Filter"}</summary><div className="filter-row">
             <span className="pill">{t.filters}</span>
             <label>
               <span>{filterLabels.model}</span>
@@ -793,6 +800,7 @@ export default function Home() {
               </select>
             </label>
           </div>
+          </details>
           {inventoryView === "cards" ? (
             <PlowCardGrid
               items={filteredInventory.map((product) => {
@@ -826,7 +834,7 @@ export default function Home() {
               })}
               emptyLabel={t.inventoryEmpty}
               quantityLabel={t.quantity}
-              unitLabel="szt."
+              unitLabel={lang === "pl" ? "szt." : "Stk."}
               standardLabel={t.standard}
               schwenkbockLabel={t.schwenkbock}
               zincLabel={variantLabel.ZINC}

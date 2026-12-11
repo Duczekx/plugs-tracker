@@ -1,5 +1,7 @@
 "use client";
 
+import ErrorBanner from "@/components/ErrorBanner";
+
 import { useEffect, useMemo, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 import { labels } from "@/lib/i18n";
@@ -125,8 +127,8 @@ export default function RoleLoginPage({ searchParams, forceRole }: RoleLoginPage
             </div>
           </div>
 
-          {error === "invalid" && <div className="alert">{text.error}</div>}
-          {error === "missing" && <div className="alert">{text.missing}</div>}
+          {error === "invalid" && <ErrorBanner message={text.error} lang={lang} />}
+          {error === "missing" && <ErrorBanner message={text.missing} lang={lang} />}
 
           <form className="form" action="/api/role-login" method="post">
             <label>

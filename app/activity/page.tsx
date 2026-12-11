@@ -1,5 +1,7 @@
 "use client";
 
+import ErrorBanner from "@/components/ErrorBanner";
+
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -260,7 +262,7 @@ export default function ActivityPage() {
                   Zapisz
                 </button>
               </div>
-              {error && <div className="alert">{error}</div>}
+              <ErrorBanner message={error} onClose={() => setError(null)} lang={lang} />
             </div>
           ) : (
             <>
@@ -273,7 +275,7 @@ export default function ActivityPage() {
                 />
               </div>
 
-              {error && <div className="alert">{error}</div>}
+              <ErrorBanner message={error} onClose={() => setError(null)} lang={lang} />
 
               <div className="table-wrap" style={{ marginTop: 16 }}>
                 <table className="inventory-table">

@@ -4,6 +4,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
 import PushRegister from "@/components/PushRegister";
 import "./globals.css";
+import "./redesign.css";
 
 const spaceGrotesk = Space_Grotesk({
   variable: "--font-sans",

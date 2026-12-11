@@ -1,9 +1,11 @@
 "use client";
 
+import ErrorBanner from "@/components/ErrorBanner";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { labels, Lang } from "@/lib/i18n";
 import { getCached, setCached } from "@/lib/client-cache";
 import MobileNav from "@/app/mobile-nav";
@@ -154,6 +156,7 @@ export default function SentPage() {
     return "pl";
   });
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [pdfLang, setPdfLang] = useState<Lang>(lang);
   const [isReadOnly, setIsReadOnly] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
@@ -161,8 +164,16 @@ export default function SentPage() {
   const [filterInput, setFilterInput] = useState({
     buildNumber: "",
     company: "",
+    serialNumber: "",
   });
   const [filter, setFilter] = useState(filterInput);
+  useEffect(() => {
+    const readSearch = () => {
+      setFilterInput({ company: "", buildNumber: searchParams.get("buildNumber") ?? "", serialNumber: searchParams.get("serialNumber") ?? "" });
+    };
+    const frame = requestAnimationFrame(readSearch);
+    return () => cancelAnimationFrame(frame);
+  }, [searchParams]);
   const [editId, setEditId] = useState<number | null>(null);
   const [editSection, setEditSection] = useState<EditSection>("plow");
   const [editHasPlow, setEditHasPlow] = useState(true);
@@ -349,15 +360,17 @@ export default function SentPage() {
     const visible = shipments.filter((shipment) => {
       const buildQuery = filter.buildNumber.trim().toLowerCase();
       const companyQuery = filter.company.trim().toLowerCase();
+      const typeQuery = filter.serialNumber.trim();
       if (companyQuery) {
         const target = `${shipment.companyName} ${shipment.firstName} ${shipment.lastName}`.toLowerCase();
         if (!target.includes(companyQuery)) {
           return false;
         }
       }
-      if (buildQuery) {
+      if (buildQuery || typeQuery) {
         return shipment.items.some((item) =>
-          item.buildNumber.toLowerCase().includes(buildQuery)
+          (!buildQuery || item.buildNumber.toLowerCase().includes(buildQuery)) &&
+          (!typeQuery || String(item.serialNumber).includes(typeQuery))
         );
       }
       return shipment.items.length > 0 || (shipment.extras?.length ?? 0) > 0;
@@ -380,6 +393,16 @@ export default function SentPage() {
     });
   }, [shipments, filter]);
 
+  useEffect(() => {
+    const id = searchParams.get("order");
+    if (!id || !filteredShipments.some(order => String(order.id) === id)) return;
+    const frame = requestAnimationFrame(() => {
+      const element = document.getElementById(`shipment-${id}`);
+      if (element instanceof HTMLDetailsElement) { element.open = true; element.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [filteredShipments, searchParams]);
+
   const statusCounts = useMemo(() => {
     return filteredShipments.reduce(
       (acc, shipment) => {
@@ -395,6 +418,7 @@ export default function SentPage() {
     const params = new URLSearchParams({ mode, lang: pdfLang });
     if (filterInput.company.trim()) params.set("company", filterInput.company.trim());
     if (filterInput.buildNumber.trim()) params.set("buildNumber", filterInput.buildNumber.trim());
+    if (filterInput.serialNumber.trim()) params.set("serialNumber", filterInput.serialNumber.trim());
     return `/api/shipments/pdf?${params.toString()}`;
   };
 
@@ -978,11 +1002,8 @@ export default function SentPage() {
         </div>
 
         {isReadOnly && <div className="alert">{t.viewOnlyBadge}</div>}
-        {notice && (
-          <div className={`alert ${notice.type === "success" ? "success" : ""}`}>
-            {notice.message}
-          </div>
-        )}
+        <ErrorBanner message={notice?.type === "error" ? notice.message : null} onClose={() => setNotice(null)} lang={lang} />
+        {notice?.type === "success" && <div className="alert success">{notice.message}</div>}
         {emailPrompt && (
           <div className="modal-overlay" role="dialog" aria-modal="true">
             <section className="card modal-card confirm-card">
@@ -1778,6 +1799,14 @@ export default function SentPage() {
               onChange={handleFilterChange}
               placeholder={t.buildNumber}
             />
+            <input
+              name="serialNumber"
+              inputMode="numeric"
+              value={filterInput.serialNumber}
+              onChange={handleFilterChange}
+              placeholder={t.plowTypeSearch}
+              aria-label={t.plowTypeSearch}
+            />
           </div>
           <div className="card-actions" style={{ marginTop: 12, flexWrap: "wrap" }}>
             <label>
@@ -1813,6 +1842,7 @@ export default function SentPage() {
                     : "status-ready"
                 }`}
                 open={false}
+                id={`shipment-${shipment.id}`}
               >
                 <summary className="shipment-summary">
                   <div className="shipment-summary-main">
@@ -1841,6 +1871,7 @@ export default function SentPage() {
                         {shipment.street}, {shipment.postalCode} {shipment.city},{" "}
                         {shipment.country}
                       </div>
+                      <div className="shipment-plow-preview">{shipment.items.map(item => `${modelLabel[item.model]} ${item.serialNumber}-${item.buildNumber}`).join(" · ")}</div>
                     </div>
                   </div>
                   {isRentalShipment(shipment) && (

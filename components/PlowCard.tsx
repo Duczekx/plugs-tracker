@@ -1,137 +1,27 @@
 "use client";
-
 import styles from "./PlowCard.module.css";
 
-type VariantCounts = {
-  zinc: number;
-  orange: number;
+type Counts = { zinc: number; orange: number };
+type Props = {
+  title: string; quantity: number; quantityLabel: string; unitLabel?: string;
+  standardLabel: string; schwenkbockLabel: string; zincLabel: string; orangeLabel: string;
+  standard: Counts; schwenkbock: Counts; onDelete?: () => void; deleteLabel?: string; deleteDisabled?: boolean;
 };
-
-type PlowCardProps = {
-  title: string;
-  quantity: number;
-  quantityLabel: string;
-  unitLabel?: string;
-  standardLabel: string;
-  schwenkbockLabel: string;
-  zincLabel: string;
-  orangeLabel: string;
-  standard: VariantCounts;
-  schwenkbock: VariantCounts;
-  onDelete?: () => void;
-  deleteLabel?: string;
-  deleteDisabled?: boolean;
-};
-
-export default function PlowCard({
-  title,
-  quantity,
-  quantityLabel,
-  unitLabel = "szt.",
-  standardLabel,
-  schwenkbockLabel,
-  zincLabel,
-  orangeLabel,
-  standard,
-  schwenkbock,
-  onDelete,
-  deleteLabel,
-  deleteDisabled,
-}: PlowCardProps) {
-  return (
-    <article className={styles.card}>
-      <header className={styles.header}>
-        <div className={styles.quantityWrap} />
-        {onDelete && deleteLabel ? (
-          <button
-            type="button"
-            className={styles.actionBtn}
-            onClick={onDelete}
-            disabled={deleteDisabled}
-            aria-label={deleteLabel}
-            title={deleteLabel}
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <path
-                d="M5 7h14M9 7V5h6v2M9 11v6M15 11v6"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-        ) : null}
-      </header>
-      <div className={styles.titleRow}>
-        <div className={styles.title}>{title}</div>
-        <div className={styles.quantityInline}>
-          <span className={styles.quantityLabel}>{quantityLabel}</span>
-          <span className={styles.quantityPill}>{quantity}</span>
-        </div>
+export default function PlowCard(props: Props) {
+  return <article className={styles.card}>
+    <details>
+      <summary className={styles.summary}>
+        <span className={styles.title}>{props.title}</span>
+        <span className={styles.quantity} aria-label={`${props.quantityLabel}: ${props.quantity}`}>{props.quantity}<small>{props.unitLabel}</small></span>
+        <svg className={styles.chevron} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m5 7 5 5 5-5" /></svg>
+      </summary>
+      <div className={styles.detail}>
+        <table><thead><tr><th /><th>{props.zincLabel}</th><th>{props.orangeLabel}</th></tr></thead>
+          <tbody><tr><th scope="row">{props.standardLabel}</th><td>{props.standard.zinc}</td><td>{props.standard.orange}</td></tr>
+            <tr><th scope="row">{props.schwenkbockLabel}</th><td>{props.schwenkbock.zinc}</td><td>{props.schwenkbock.orange}</td></tr></tbody>
+        </table>
+        {props.onDelete && <button className={styles.remove} type="button" onClick={props.onDelete} disabled={props.deleteDisabled}>{props.deleteLabel}</button>}
       </div>
-      <section className={styles.section}>
-        <div className={styles.sectionTitle}>{standardLabel}</div>
-        <div className={styles.boxGrid}>
-          <div className={styles.box}>
-            <div
-              className={`${styles.boxValue} ${
-                standard.zinc === 0 ? styles.boxValueMuted : ""
-              }`}
-            >
-              {standard.zinc}
-            </div>
-            <div className={styles.boxLabel}>
-              <span className={`${styles.dot} ${styles.dotZinc}`} />
-              {zincLabel}
-            </div>
-          </div>
-          <div className={`${styles.box} ${styles.boxOrange}`}>
-            <div
-              className={`${styles.boxValue} ${
-                standard.orange === 0 ? styles.boxValueMuted : ""
-              }`}
-            >
-              {standard.orange}
-            </div>
-            <div className={styles.boxLabel}>
-              <span className={`${styles.dot} ${styles.dotOrange}`} />
-              {orangeLabel}
-            </div>
-          </div>
-        </div>
-      </section>
-      <section className={styles.section}>
-        <div className={styles.sectionTitle}>{schwenkbockLabel}</div>
-        <div className={styles.boxGrid}>
-          <div className={styles.box}>
-            <div
-              className={`${styles.boxValue} ${
-                schwenkbock.zinc === 0 ? styles.boxValueMuted : ""
-              }`}
-            >
-              {schwenkbock.zinc}
-            </div>
-            <div className={styles.boxLabel}>
-              <span className={`${styles.dot} ${styles.dotZinc}`} />
-              {zincLabel}
-            </div>
-          </div>
-          <div className={`${styles.box} ${styles.boxOrange}`}>
-            <div
-              className={`${styles.boxValue} ${
-                schwenkbock.orange === 0 ? styles.boxValueMuted : ""
-              }`}
-            >
-              {schwenkbock.orange}
-            </div>
-            <div className={styles.boxLabel}>
-              <span className={`${styles.dot} ${styles.dotOrange}`} />
-              {orangeLabel}
-            </div>
-          </div>
-        </div>
-      </section>
-    </article>
-  );
+    </details>
+  </article>;
 }
