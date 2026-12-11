@@ -717,6 +717,8 @@ export default function SentPage() {
       const message =
         body?.message === "Duplicate build number"
           ? t.duplicateBuildNumber
+          : body?.message === "Insufficient stock"
+          ? `${t.error}${t.insufficientPlowStock}`
           : body?.message
           ? `${t.error}${body.message}`
           : t.error;
@@ -771,6 +773,8 @@ export default function SentPage() {
         const message =
           body?.message === "Invalid status transition"
             ? t.error + t.statusSentRequiresReady
+            : body?.message === "Insufficient stock"
+            ? `${t.error}${t.insufficientPlowStock}`
             : typeof body?.message === "string" &&
               body.message.startsWith("Missing BOM configuration")
             ? `${t.error}${t.statusMissingBom} (${body.message.replace(

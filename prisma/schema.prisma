@@ -89,6 +89,7 @@ model Shipment {
   notes       String?
   createdAt   DateTime       @default(now())
   status      ShipmentStatus @default(READY)
+  inventoryDeducted Boolean @default(true)
 
   items         ShipmentItem[]
   extras        ShipmentExtraItem[]

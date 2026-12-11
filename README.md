@@ -71,6 +71,8 @@ API ról:
 - `GET /api/role/me`
 
 ## Rozwoj
+- Zamowienie RESERVED nie zmienia stanow. Plugi, BOM i dodatkowe czesci sa odliczane przy READY; SENT nie odlicza ponownie. Cofniecie do RESERVED zwraca zasoby. Test: `node scripts/check-stock-on-ready.cjs`.
+- Wdrozenie poprawki stanow i korekta starszych rezerwacji: [docs/stock-on-ready.md](docs/stock-on-ready.md). Pomysly na pozniejszy redesign: [docs/redesign-plan.md](docs/redesign-plan.md).
 - W zakladce `/sent` dostepne sa kompaktowe raporty PDF: gotowe (READY), wyslane (SENT) i laczny. Jezyk PDF wybiera sie osobno (Polski / Deutsch). Lista zawiera tylko firme, adres i plugi w formacie `FL 540 2716-744` (model, nr produktu, Bau-Nr); ilosc wieksza od 1 jest dopisana przy plugu. Raport uwzglednia filtry firmy i Bau-Nr; pomija rezerwacje i zamowienia samych czesci. Nie drukuje wezy, dodatkow ani uwag.
 - Test i przykladowe PDF bez bazy danych: `node scripts/check-shipments-pdf.cjs <katalog-wyjscia>`.
 - BOM 8/3: w `/admin` znajduje sie osobna sekcja z jedna receptura, bez wariantow kolorystycznych. Uzupelnij czesci i ilosci przed oznaczeniem zamowienia z zaworem 8/3 jako READY. Receptura 8/3 jest niezalezna od 6/2.

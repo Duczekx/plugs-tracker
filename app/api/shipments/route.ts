@@ -3,12 +3,6 @@ import { prisma } from "@/lib/db";
 import { BomConfiguration, Model, ShipmentStatus, ValveType, Variant } from "@prisma/client";
 import { blockIfReadOnly } from "@/lib/access";
 import { requireRole } from "@/lib/role-auth";
-import {
-  applyShipmentPartDeltas,
-  buildPartsSummary,
-  calculateShipmentDelta,
-  type StockWarning,
-} from "@/lib/parts-ledger";
 
 export const runtime = "nodejs";
 
@@ -81,16 +75,6 @@ const deriveConfiguration = (item: Pick<IncomingItem, "isSchwenkbock" | "valveTy
   }
   return BomConfiguration.STANDARD;
 };
-
-const inventoryKey = (
-  item: Pick<
-    IncomingItem,
-    "model" | "serialNumber" | "variant" | "isSchwenkbock"
-  >
-) =>
-  `${item.model}-${item.serialNumber}-${item.variant}-${
-    item.isSchwenkbock ? "S" : "N"
-  }`;
 
 const hasDuplicateBuildNumbers = (items: { buildNumber: string }[]) => {
   const seen = new Set<string>();
@@ -188,7 +172,7 @@ export async function POST(request: NextRequest) {
         !Number.isInteger(serialNumber) ||
         serialNumber <= 0 ||
         !isVariant(variant) ||
-        Number.isNaN(quantity) ||
+        !Number.isInteger(quantity) ||
         quantity <= 0 ||
         !buildNumber ||
         Number.isNaN(buildDate.getTime()) ||
@@ -259,54 +243,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: "Invalid payload" }, { status: 400 });
   }
 
-  const totals = new Map<string, number>();
-  validatedItems.forEach((item) => {
-    const key = inventoryKey(item);
-    totals.set(key, (totals.get(key) ?? 0) + item.quantity);
-  });
-
   try {
     const result = await prisma.$transaction(async (tx) => {
-      for (const [key, totalQty] of totals.entries()) {
-        const [model, serial, variant, schwenkFlag] = key.split("-");
-        const serialNumber = Number(serial);
-        const isSchwenkbock = schwenkFlag === "S";
-        const inventory = await tx.inventoryItem.upsert({
-          where: {
-            model_serialNumber_variant_isSchwenkbock: {
-              model: model as Model,
-              serialNumber,
-              variant: variant as Variant,
-              isSchwenkbock,
-            },
-          },
-          update: {},
-          create: {
-            model: model as Model,
-            serialNumber,
-            variant: variant as Variant,
-            isSchwenkbock,
-            quantity: 0,
-          },
-        });
-
-        if (inventory.quantity < totalQty) {
-          throw new Error("INSUFFICIENT_STOCK");
-        }
-
-        await tx.inventoryItem.update({
-          where: {
-            model_serialNumber_variant_isSchwenkbock: {
-              model: model as Model,
-              serialNumber,
-              variant: variant as Variant,
-              isSchwenkbock,
-            },
-          },
-          data: { quantity: inventory.quantity - totalQty },
-        });
-      }
-
       const hosePartTotals = new Map<number, number>();
       validatedItems.forEach((item) => {
         item.hoses.forEach((hose) => {
@@ -356,6 +294,7 @@ export async function POST(request: NextRequest) {
           country: String(body.country),
           notes: body.notes ? String(body.notes) : null,
           status: ShipmentStatus.RESERVED,
+          inventoryDeducted: false,
           items: {
             create: validatedItems.map((item) => ({
               model: item.model as Model,
@@ -383,17 +322,6 @@ export async function POST(request: NextRequest) {
         include: { items: true, extras: true },
       });
 
-      let stockWarnings: StockWarning[] = [];
-      if (shipmentCreated.status === ShipmentStatus.READY) {
-        const summary = await buildPartsSummary(tx, shipmentCreated.items, shipmentCreated.extras);
-        const deltaByPartId = await calculateShipmentDelta(
-          tx,
-          shipmentCreated.id,
-          summary.requiredByPartId
-        );
-        stockWarnings = await applyShipmentPartDeltas(tx, shipmentCreated.id, deltaByPartId);
-      }
-
       await tx.activityLog.create({
         data: {
           type: "shipment.create",
@@ -410,7 +338,7 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      return { shipment: shipmentCreated, stockWarnings };
+      return { shipment: shipmentCreated, stockWarnings: [] };
     });
 
     return NextResponse.json(
